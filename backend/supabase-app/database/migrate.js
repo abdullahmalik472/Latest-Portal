@@ -118,6 +118,9 @@ async function reset(client) {
   }
   await client.query("begin");
   for (const t of OWNED_TABLES) await client.query(`drop table if exists public.${t} cascade`);
+  // Objects outside the tables: RLS helpers, trigger function, stats function.
+  await client.query("drop function if exists public.dashboard_stats()");
+  await client.query("drop schema if exists app cascade");
   await client.query("truncate orgportal_meta.schema_migrations");
   await client.query("commit");
   console.log("Dropped OrgPortal tables.");

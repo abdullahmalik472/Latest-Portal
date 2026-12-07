@@ -15,32 +15,44 @@ export async function findByIds(ids) {
   return must(await sb.from("orgs").select("id, name").in("id", ids).order("name"));
 }
 
-export async function insert({ id, name, createdAt }) {
-  const { error } = await sb.from("orgs").insert({ id, name, created_at: createdAt.toISOString() });
-  if (isUniqueViolation(error, "orgs_name_key_uq")) throw conflict("ORG_EXISTS", "This organization already exists");
-  must({ error });
+/**
+ * Runs as the signed-in user: RLS (orgs_insert_admin) only lets admins insert.
+ * @param {import("../db/pg.ts").Db} db  connection from asUser()
+ */
+export async function insert(db, { id, name, createdAt }) {
+  try {
+    await db.query("insert into public.orgs (id, name, created_at) values ($1, $2, $3)", [id, name, createdAt]);
+  } catch (err) {
+    if (isUniqueViolation(err, "orgs_name_key_uq")) throw conflict("ORG_EXISTS", "This organization already exists");
+    throw err;
+  }
   return { id, name };
 }
 
-/** Every org with its members and counts (admin overview). */
-export async function details() {
-  const rows = must(
-    await sb
-      .from("orgs")
-      .select("id, name, users!users_org_fk(id, org_id, name, email, role, reg, created_at), courses!courses_org_fk(count)")
-      .order("name"),
+/**
+ * Every org visible to the caller, with its members and counts (admin overview). Runs as the signed-in user.
+ * @param {import("../db/pg.ts").Db} db  connection from asUser()
+ */
+export async function details(db) {
+  const { rows: orgRows } = await db.query(
+    `select o.id, o.name, count(c.id) as courses
+       from public.orgs o left join public.courses c on c.org_id = o.id
+      group by o.id
+      order by o.name`,
   );
-  return rows.map((o) => {
-    const members = (o.users ?? [])
-      .map((u) => toPublicUser({ ...u, org_name: o.name }))
-      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const { rows: userRows } = await db.query(
+    "select id, org_id, name, email, role, reg, created_at from public.users order by created_at desc",
+  );
+  const byOrg = Map.groupBy(userRows, (u) => u.org_id);
+  return orgRows.map((o) => {
+    const members = (byOrg.get(o.id) ?? []).map((u) => toPublicUser({ ...u, org_name: o.name }));
     return {
       id: o.id,
       name: o.name,
       users: members,
       teachers: members.filter((u) => u.role === "teacher").length,
       students: members.filter((u) => u.role === "student").length,
-      courses: o.courses?.[0]?.count ?? 0,
+      courses: Number(o.courses),
     };
   });
 }

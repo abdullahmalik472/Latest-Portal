@@ -18,6 +18,7 @@
     "db:migrate:status": "node database/migrate.js status",
     "db:reset": "node database/migrate.js reset",
     "db:seed": "node database/seeds/demo.js",
+    "db:seed:load": "node database/seeds/load.js",
     "job:report": "node src/jobs/run.js registration-report",
     "job:migrate-users": "node src/jobs/run.js migrate-users",
     "job:cleanup-sessions": "node src/jobs/run.js cleanup-sessions"
