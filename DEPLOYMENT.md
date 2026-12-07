@@ -158,6 +158,38 @@ Never delete these. They hold the secrets and the server-specific setup:
 
 ---
 
+## Database backups (MySQL)
+
+`deploy/mysql-backup.sh` dumps the live database without stopping the app (`--single-transaction`: one consistent snapshot, no table locks). It checks the file is complete before keeping it, and deletes backups older than 14 days (`KEEP_DAYS=30` to change). Files go to `~/backups/mysql/orgportal-<UTC time>.sql.gz` on the server.
+
+**One-time setup:** make it run every night at 03:15 UTC:
+
+```bash
+ssh ubuntu "mkdir -p ~/backups/mysql && (crontab -l 2>/dev/null; echo '15 3 * * * cd ~/Latest-Portal && bash deploy/mysql-backup.sh >> ~/backups/mysql/backup.log 2>&1') | crontab -"
+```
+
+| What | Command (from your PC) |
+|---|---|
+| Back up now | `ssh ubuntu "cd ~/Latest-Portal && bash deploy/mysql-backup.sh"` |
+| List backups | `ssh ubuntu "ls -lh ~/backups/mysql"` |
+| **Test that the newest backup restores** (into a temporary database; live data is untouched) | `ssh ubuntu "cd ~/Latest-Portal && bash deploy/mysql-restore-test.sh"` |
+| Copy the newest backup to your PC (a backup on the same server is lost with the server) | `scp "ubuntu:$(ssh ubuntu 'ls -1t ~/backups/mysql/*.sql.gz | head -1')" .` |
+
+Run the restore test after setting this up and then about once a month. An untested backup may turn out to be empty or broken exactly when you need it.
+
+**Restoring for real** (replaces the live tables with the backup; everything written since the backup is lost):
+
+```bash
+ssh ubuntu "cd ~/Latest-Portal && docker compose stop mysql-app mysql-worker"
+ssh ubuntu "cd ~/Latest-Portal && gunzip -c ~/backups/mysql/<file>.sql.gz | docker compose exec -T mysql sh -c 'MYSQL_PWD=\"\$MYSQL_ROOT_PASSWORD\" mysql -uroot orgportal'"
+ssh ubuntu "cd ~/Latest-Portal && docker compose start mysql-app mysql-worker"
+```
+
+Locally (MySQL installed on your PC), the same scripts work with `LOCAL=1`, `mysqldump`/`mysql` on `PATH` and the password in `MYSQL_PWD`, for example in Git Bash:
+`PATH="/c/Program Files/MySQL/MySQL Server 8.0/bin:$PATH" LOCAL=1 MYSQL_PWD=... bash deploy/mysql-backup.sh ./backups`
+
+---
+
 ## Rolling back a bad update
 
 Before loading new images in step 4, keep the current ones as a backup:
