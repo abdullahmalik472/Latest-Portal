@@ -6,7 +6,9 @@ import * as orgs from "../repositories/orgs.js";
 import * as sessions from "../repositories/sessions.js";
 import * as users from "../repositories/users.ts";
 import { hashToken, newSessionToken, safeEqual } from "../utils/crypto.js";
-import { HttpError, badRequest, conflict, forbidden } from "../utils/errors.js";
+import { HttpError, badRequest, conflict, forbidden, unauthorized } from "../utils/errors.js";
+import { signJwt, verifyJwt } from "../utils/jwt.js";
+import { log } from "../utils/log.js";
 import type { Credentials, PublicUser } from "../types/domain.ts";
 import type { CreateUserInput, LoginInput, RegisterInput } from "../validation/schemas.ts";
 
@@ -28,6 +30,31 @@ interface Session {
 }
 
 const sessionView = (s: Session) => ({ id: s.id, createdAt: s.createdAt.toISOString(), expiresAt: s.expiresAt.toISOString() });
+
+const seconds = (d: Date) => Math.floor(d.getTime() / 1000);
+
+/**
+ * The access token: a signed snapshot of the user and session, valid for ACCESS_TTL_MINUTES (never past the
+ * end of the session). sid/sct/sxp = session id, created, expires; user = what req.auth.user will be.
+ */
+function issueAccessToken(user: PublicUser, session: Session) {
+  const ttl = Math.min(env.ACCESS_TTL_MINUTES * 60, seconds(session.expiresAt) - seconds(new Date()));
+  return signJwt(
+    { sub: user.id, sid: session.id, sct: seconds(session.createdAt), sxp: seconds(session.expiresAt), user },
+    env.JWT_SECRET,
+    Math.max(ttl, 1),
+  );
+}
+
+/** Everything the route needs to answer a sign-in or refresh: cookies to set, and the JSON body. */
+function tokensFor(user: PublicUser, session: Session, refreshToken?: string) {
+  return {
+    user,
+    session: sessionView(session),
+    access: issueAccessToken(user, session),
+    refresh: refreshToken ? { token: refreshToken, expiresAt: session.expiresAt } : undefined,
+  };
+}
 
 /**
  * Every possible result of checking a password. "kind" is the discriminant:
@@ -67,18 +94,19 @@ export async function createAccount({ name, email, password, role, orgId }: Crea
   return user;
 }
 
+/** A new sign-in: a session (token family) that ends after SESSION_TTL_HOURS whatever happens. */
 async function startSession(user: PublicUser, meta: RequestMeta) {
-  const token = newSessionToken();
+  const refreshToken = newSessionToken();
   const now = new Date();
   const session: Session = { id: randomUUID(), createdAt: now, expiresAt: new Date(now.getTime() + env.SESSION_TTL_HOURS * 3_600_000) };
-  await sessions.insert({
+  await sessions.createFamily({
     ...session,
     userId: user.id,
-    tokenHash: hashToken(token),
+    refreshHash: hashToken(refreshToken), // only the hash is stored: a database leak does not leak tokens
     ip: meta.ip ?? null,
     userAgent: meta.userAgent ?? null,
   });
-  return { token, user, session: sessionView(session) };
+  return tokensFor(user, session, refreshToken);
 }
 
 export async function register(input: RegisterInput, meta: RequestMeta) {
@@ -138,8 +166,45 @@ export async function login({ email, password, orgId }: LoginInput, meta: Reques
   }
 }
 
-export async function logout(token: string | null | undefined): Promise<void> {
-  if (token) await sessions.deleteByTokenHash(hashToken(token));
+/**
+ * Refresh-token rotation: every refresh token works exactly once. Using it returns a new access token AND a
+ * new refresh token, and the old one is marked used. If a used token ever comes back (after the short grace
+ * period for parallel tabs), two parties hold copies of it, the user and a thief, and we cannot tell which
+ * one is which, so the whole family is revoked: both must sign in again, and the thief cannot.
+ * The user is re-read from the database here, so role or org changes reach the next access token.
+ */
+export async function refresh(refreshToken: string | null | undefined) {
+  if (!refreshToken) throw unauthorized();
+  const next = newSessionToken();
+  const result = await sessions.rotateRefresh({
+    tokenHash: hashToken(refreshToken),
+    nextHash: hashToken(next),
+    now: new Date(),
+    graceMs: env.REFRESH_GRACE_SECONDS * 1000,
+  });
+  switch (result.kind) {
+    case "rotated":
+      return tokensFor(result.user, result.session, next);
+    case "grace":
+      return tokensFor(result.user, result.session); // access token only; the parallel request got the new refresh token
+    case "reused":
+      log.warn({ sessionId: result.sessionId }, "refresh token reused: session revoked");
+      throw unauthorized("For your security this session was ended. Please sign in again.");
+    default:
+      throw unauthorized("Your session has ended. Please sign in again.");
+  }
+}
+
+/**
+ * Ends the session of this browser. Revoking is what matters: the refresh token stops working at once.
+ * An access token already issued keeps working until it expires (at most ACCESS_TTL_MINUTES), but the
+ * route also deletes both cookies, so this browser no longer has it.
+ */
+export async function logout({ refreshToken, accessToken }: { refreshToken?: string | null; accessToken?: string | null }): Promise<void> {
+  const now = new Date();
+  if (refreshToken) await sessions.revokeByRefreshHash(hashToken(refreshToken), now, "logout");
+  const claims = accessToken ? verifyJwt(accessToken, env.JWT_SECRET, { ignoreExpiry: true }) : null;
+  if (typeof claims?.sid === "string") await sessions.revoke(claims.sid, now, "logout");
 }
 
 export const me = ({ user, session }: { user: PublicUser; session: Session }) => ({ user, session: sessionView(session) });

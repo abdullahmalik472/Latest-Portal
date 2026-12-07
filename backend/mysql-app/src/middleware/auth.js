@@ -1,27 +1,27 @@
-import * as sessions from "../repositories/sessions.js";
-import { clearSessionCookie, readSessionCookie } from "../utils/cookies.js";
-import { hashToken } from "../utils/crypto.js";
-import { forbidden, unauthorized } from "../utils/errors.js";
-import { log } from "../utils/log.js";
+import { env } from "../config/env.js";
+import { readAccessCookie } from "../utils/cookies.js";
+import { HttpError, forbidden } from "../utils/errors.js";
+import { verifyJwt } from "../utils/jwt.js";
 
-const TOUCH_EVERY_MS = 5 * 60_000;
-
-/** Resolves the session cookie to { user, session } on req.auth, or responds 401. */
-export async function authenticate(req, res, next) {
-  const token = readSessionCookie(req);
-  if (!token) throw unauthorized();
-
-  const now = new Date();
-  const found = await sessions.findActiveByTokenHash(hashToken(token), now);
-  if (!found) {
-    clearSessionCookie(res);
-    throw unauthorized("Your session has expired. Please sign in again.");
+/**
+ * Resolves the access token to { user, session } on req.auth, or responds 401.
+ *
+ * No database query: the signature proves we issued the token, and the claims carry everything the
+ * handlers need. The price is that a logout, a revoked session or a role change only takes effect when this
+ * token expires (ACCESS_TTL_MINUTES) and the client has to refresh: the refresh is where the database is
+ * checked. Short-lived access token + long-lived, checked refresh token = fast requests, bounded staleness.
+ */
+export function authenticate(req, _res, next) {
+  const token = readAccessCookie(req);
+  const claims = token && verifyJwt(token, env.JWT_SECRET);
+  if (!claims?.user || !claims.sid) {
+    // TOKEN_EXPIRED tells the client "refresh and retry", not "show the login page".
+    throw new HttpError(401, token ? "TOKEN_EXPIRED" : "UNAUTHENTICATED", "Please sign in");
   }
-
-  if (now - found.session.lastSeenAt > TOUCH_EVERY_MS) {
-    sessions.touch(found.session.id, now).catch((err) => log.warn({ err }, "session touch failed"));
-  }
-  req.auth = found;
+  req.auth = {
+    user: claims.user,
+    session: { id: claims.sid, createdAt: new Date(claims.sct * 1000), expiresAt: new Date(claims.sxp * 1000) },
+  };
   next();
 }
 

@@ -19,6 +19,7 @@
     "db:reset": "node database/migrate.js reset",
     "db:seed": "node database/seeds/demo.js",
     "db:rls-check": "node database/rls-check.js",
+    "refresh:demo": "node scripts/refresh-demo.js",
     "realtime:demo": "node scripts/realtime-demo.js",
     "job:report": "node src/jobs/run.js registration-report",
     "job:cleanup-sessions": "node src/jobs/run.js cleanup-sessions"

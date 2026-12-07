@@ -144,6 +144,16 @@ In nano: `Ctrl+O`, `Enter` to save, `Ctrl+X` to exit.
 
 Values that `docker-compose.yml` sets itself (`NODE_ENV`, `HOST`, `PORT`, `ALLOWED_ORIGINS`, `MYSQL_HOST/USER/PASSWORD/DATABASE`, `SUPABASE_APP_URL`, `TRUST_PROXY`) cannot be changed from the app `.env` files.
 
+### First deploy with access/refresh tokens
+
+Both backends refuse to start in production without `JWT_SECRET`. **Before** deploying this version, add a different random secret to each backend's `.env` on the server (it never leaves the server):
+
+```bash
+ssh ubuntu "cd ~/Latest-Portal && for app in mysql-app supabase-app; do grep -q '^JWT_SECRET=.\+' backend/\$app/.env || echo \"JWT_SECRET=\$(openssl rand -base64 48 | tr -d '\n')\" >> backend/\$app/.env; done"
+```
+
+Then deploy as usual and run both migrations (MySQL `010_refresh_tokens`, Supabase `011_refresh_tokens`, see "Database change" above). The migrations remove the old sessions, so everyone signs in once more. Changing `JWT_SECRET` later is safe: it only makes every open page refresh its access token once.
+
 ### Files that exist only on the server
 
 Never delete these. They hold the secrets and the server-specific setup:

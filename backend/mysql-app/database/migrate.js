@@ -18,7 +18,7 @@ const DIR = new URL("./migrations/", import.meta.url);
 const FILE_RE = /^(\d{3})_[a-z0-9_]+\.sql$/;
 const LOCK = "orgportal_schema_migrate";
 // Tables owned by this app, children first. `reset` drops exactly these and nothing else in the database.
-const OWNED_TABLES = ["user_migration_runs", "registration_reports", "sessions", "courses", "users", "orgs", "schema_migrations"];
+const OWNED_TABLES = ["user_migration_runs", "registration_reports", "refresh_tokens", "sessions", "courses", "users", "orgs", "schema_migrations"];
 
 // Hash with LF line endings: a Windows checkout (core.autocrlf=true) turns LF into CRLF, which would
 // otherwise look like an edited migration and block every deploy from that machine.

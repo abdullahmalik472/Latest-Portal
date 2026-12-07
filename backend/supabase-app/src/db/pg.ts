@@ -76,6 +76,26 @@ export async function withClaims<T>(claims: Record<string, string>, fn: (db: Db)
   }
 }
 
+/**
+ * A transaction as the server itself (the connection's own role, which owns the tables, so RLS does not apply).
+ * Only for work with no signed-in user that needs row locks or several statements to commit together,
+ * such as refresh-token rotation. Everything a user does goes through asUser() instead.
+ */
+export async function withTransaction<T>(fn: (db: Db) => Promise<T>): Promise<T> {
+  const db = await getPool().connect();
+  try {
+    await db.query("begin");
+    const result = await fn(db);
+    await db.query("commit");
+    return result;
+  } catch (err) {
+    await db.query("rollback").catch(() => {});
+    throw err;
+  } finally {
+    db.release();
+  }
+}
+
 export async function closePool(): Promise<void> {
   await pool?.end();
 }

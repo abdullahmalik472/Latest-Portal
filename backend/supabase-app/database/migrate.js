@@ -21,7 +21,7 @@ const DIR = new URL("./migrations/", import.meta.url);
 const FILE_RE = /^(\d{3})_[a-z0-9_]+\.sql$/;
 const LOCK_KEY = 727_001; // pg_advisory_lock id for this app
 // Tables owned by this app, children first. `reset` drops exactly these and nothing else.
-const OWNED_TABLES = ["registration_reports", "sessions", "courses", "users", "orgs"];
+const OWNED_TABLES = ["registration_reports", "refresh_tokens", "sessions", "courses", "users", "orgs"];
 
 // Hash with LF line endings: a Windows checkout (core.autocrlf=true) turns LF into CRLF, which would
 // otherwise look like an edited migration and block every deploy from that machine.
