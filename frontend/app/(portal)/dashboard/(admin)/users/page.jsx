@@ -1,74 +1,30 @@
-"use client";
-import { useMemo, useState } from "react";
-import { GraduationCap, Presentation, Search, ShieldCheck, Users as UsersIcon } from "lucide-react";
-import { RoleBadge, Spinner, RetryNote } from "@/components/ui";
-import { useAuth } from "@/lib/auth";
-import { ago } from "@/lib/format";
-import { useApi } from "@/lib/useApi";
+// /dashboard/users (admin): a Server Component. The heading renders at once; the table streams in
+// inside <Suspense> when the backend answers. ?org=<id> narrows the list on the server (the org cards
+// on the dashboard link here), while search and role filtering stay instant in the client table.
+import { Suspense } from "react";
+import { Users as UsersIcon } from "lucide-react";
+import { UsersTable } from "@/components/dashboard/UsersTable";
+import { TableSkeleton } from "@/components/ui/display";
+import { getUsers } from "@/lib/server/data";
 
-const FILTERS = [["all", "All", UsersIcon], ["admin", "Admins", ShieldCheck], ["teacher", "Teachers", Presentation], ["student", "Students", GraduationCap]];
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export default function Users() {
-  const { api } = useAuth();
-  const [q, setQ] = useState("");
-  const [role, setRole] = useState("all");
-  const all = useApi(() => api.users(), [api]);
-  const users = useMemo(
-    () => (all.data ?? []).filter((u) => (role === "all" || u.role === role) && `${u.name} ${u.email} ${u.orgName}`.toLowerCase().includes(q.toLowerCase())),
-    [all.data, role, q],
-  );
+async function Users({ orgId }) {
+  const users = await getUsers({ orgId });
+  return <UsersTable users={users} orgName={orgId ? (users[0]?.orgName ?? "This organization") : null} />;
+}
 
+export default function UsersPage({ searchParams }) {
+  const orgId = UUID.test(searchParams?.org ?? "") ? searchParams.org : undefined; // ignore junk instead of a 400
   return (
     <div className="animate-rise">
-      <h1 className="flex items-center gap-2 text-2xl font-bold"><UsersIcon className="h-6 w-6 text-violet-600 dark:text-violet-300" aria-hidden /> All users</h1>
-      <p className="mb-6 text-muted-foreground">{all.data ? `${users.length} shown` : " "}</p>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
-        <div className="relative w-full max-w-xs">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground/80" aria-hidden />
-          <input className="field pl-9" placeholder="Search name, email, organization" value={q} onChange={(e) => setQ(e.target.value)} />
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {FILTERS.map(([k, t, Icon]) => (
-            <button
-              key={k}
-              onClick={() => setRole(k)}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition ${role === k ? "bg-violet-500/80 text-white" : "bg-muted/50 text-muted-foreground hover:bg-muted"}`}
-            >
-              <Icon className="h-4 w-4" aria-hidden /> {t}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {all.error ? (
-        <RetryNote onRetry={all.reload}>{all.error.message}</RetryNote>
-      ) : all.loading ? (
-        <Spinner />
-      ) : (
-        <div className="glass overflow-x-auto">
-          <table className="w-full min-w-[700px] text-left text-sm">
-            <thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
-              <tr>{["Name", "Email", "Role", "Organization", "Reg no.", "Joined"].map((h) => <th key={h} className="px-4 py-3 font-medium">{h}</th>)}</tr>
-            </thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.id} className="border-b border-border/60 transition last:border-0 hover:bg-muted/50">
-                  <td className="px-4 py-3 font-medium">{u.name}</td>
-                  <td className="px-4 py-3 text-foreground/80">{u.email}</td>
-                  <td className="px-4 py-3"><RoleBadge role={u.role} /></td>
-                  <td className="px-4 py-3 text-foreground/80">{u.orgName}</td>
-                  <td className="px-4 py-3 font-mono text-xs text-muted-foreground">{u.reg}</td>
-                  <td className="px-4 py-3 text-muted-foreground">{ago(u.createdAt)}</td>
-                </tr>
-              ))}
-              {users.length === 0 && (
-                <tr><td colSpan={6} className="px-4 py-10 text-center text-muted-foreground/80">No users match</td></tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      )}
+      <h1 className="flex items-center gap-2 text-2xl font-bold">
+        <UsersIcon className="h-6 w-6 text-violet-600 dark:text-violet-300" aria-hidden /> All users
+      </h1>
+      {/* key: a different org is new content, so show the skeleton again instead of the old table. */}
+      <Suspense key={orgId ?? "all"} fallback={<TableSkeleton />}>
+        <Users orgId={orgId} />
+      </Suspense>
     </div>
   );
 }
-

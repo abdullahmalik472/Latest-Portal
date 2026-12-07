@@ -3,6 +3,7 @@
 // forwards the user's session cookie itself.
 import "server-only"; // importing this file from a Client Component fails the build
 import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
 import { cache } from "react";
 import { DB_COOKIE, dbFrom, sessionCookieName } from "@/lib/session";
 
@@ -54,3 +55,13 @@ export const getSession = cache(async () => {
     return null; // backend unreachable: treat as signed out; the login page shows the real error
   }
 });
+
+/**
+ * For pages: the session, or a redirect to the login page. Layouts and pages render in parallel, so a page
+ * cannot assume its layout's redirect already happened; this keeps every page safe on its own.
+ */
+export async function requireSession() {
+  const session = await getSession();
+  if (!session) redirect("/");
+  return session;
+}

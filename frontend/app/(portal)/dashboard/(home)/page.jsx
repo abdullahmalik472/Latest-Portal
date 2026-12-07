@@ -5,7 +5,7 @@ import { BookOpen, Building2 } from "lucide-react";
 import { CourseList } from "@/components/dashboard/CourseList";
 import { OrgGrid } from "@/components/dashboard/OrgGrid";
 import { CardsSkeleton } from "@/components/ui/display";
-import { getSession } from "@/lib/server/backend";
+import { requireSession } from "@/lib/server/backend";
 import { getOrgDetails } from "@/lib/server/data";
 
 function Section({ icon: Icon, title, hint, children }) {
@@ -25,7 +25,7 @@ async function Orgs() {
 }
 
 export default async function DashboardPage() {
-  const { user } = await getSession();
+  const { user } = await requireSession();
 
   if (user.role === "admin") {
     return (

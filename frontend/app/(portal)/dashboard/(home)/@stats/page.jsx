@@ -3,12 +3,12 @@
 // and streams this HTML into the same response once it is ready. No client fetch, no useEffect.
 import { BookOpen, Building2, GraduationCap, IdCard, Presentation } from "lucide-react";
 import { StatCard, statGrid } from "@/components/ui/display";
-import { getSession } from "@/lib/server/backend";
+import { requireSession } from "@/lib/server/backend";
 import { getStats } from "@/lib/server/data";
 
 export default async function StatsSlot() {
   // Both start at once; getSession() is already cached for this request.
-  const [{ user }, s] = await Promise.all([getSession(), getStats()]);
+  const [{ user }, s] = await Promise.all([requireSession(), getStats()]);
 
   const cards = {
     admin: [

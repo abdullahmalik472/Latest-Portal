@@ -8,7 +8,7 @@ import { ErrorNote } from "./display";
 
 export { Button, buttonVariants } from "./button";
 export { CountUp } from "./count-up";
-export { Badge, CardsSkeleton, DBS, DbBadge, Empty, ErrorNote, Field, Loader, ROLE, RoleBadge, Spinner, StatCard, StatSkeleton, statGrid } from "./display";
+export { Badge, CardsSkeleton, DBS, DbBadge, Empty, ErrorNote, Field, Loader, ROLE, RoleBadge, Spinner, StatCard, StatSkeleton, TableSkeleton, statGrid } from "./display";
 
 /** The app's modal, now a Radix Dialog underneath (focus trap, Esc, focus restore, scroll lock). */
 export function Modal({ title, icon: Icon, onClose, children, wide }) {

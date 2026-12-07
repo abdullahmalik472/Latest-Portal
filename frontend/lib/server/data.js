@@ -1,6 +1,7 @@
 // Data loaders for Server Components. Each throws on failure, so the nearest error.jsx boundary shows
 // the error (and its Retry re-runs the server render) instead of every page handling it by hand.
 import "server-only";
+import { cache } from "react";
 import { DB_KEYS } from "@/lib/session";
 import { backendFetch } from "./backend";
 
@@ -13,6 +14,10 @@ async function load(path, pick) {
 export const getStats = () => load("/stats", (d) => d.stats);
 export const getCourses = ({ mine = false } = {}) => load(`/courses${mine ? "?mine=1" : ""}`, (d) => d.courses);
 export const getOrgDetails = () => load("/orgs/details", (d) => d.orgs);
+export const getUsers = ({ orgId } = {}) => load(`/users${orgId ? `?orgId=${encodeURIComponent(orgId)}` : ""}`, (d) => d.users);
+// cache(): several components on the reports page need this response; one backend call per request serves all.
+export const getRegistrations = cache(() => load("/reports/registrations", (d) => d));
+export const getMigrationStatus = () => load("/migration/status", (d) => d);
 
 const API_URL = {
   mysql: process.env.MYSQL_API_URL || "http://127.0.0.1:4001",

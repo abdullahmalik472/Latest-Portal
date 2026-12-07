@@ -92,6 +92,19 @@ export function CardsSkeleton({ count = 3 }) {
   );
 }
 
+export function TableSkeleton({ rows = 8, cols = 5 }) {
+  return (
+    <div className="glass animate-pulse p-4" aria-busy="true" aria-label="Loading">
+      <div className="mb-4 h-3 w-1/3 rounded bg-muted" />
+      {Array.from({ length: rows }, (_, r) => (
+        <div key={r} className="flex gap-4 border-b border-border/60 py-3 last:border-0">
+          {Array.from({ length: cols }, (_, c) => <div key={c} className="h-3 flex-1 rounded bg-muted" />)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function ErrorNote({ children, action }) {
   if (!children) return null;
   return (

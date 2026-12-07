@@ -1,8 +1,9 @@
-"use client";
+// /dashboard/profile: a Server Component. Everything shown is already in the session that the portal layout
+// loaded for this request (getSession is memoized), so this page makes no backend call. Its only client JS is LocalTime.
 import { Building2, Clock, Cookie, Database, Fingerprint, IdCard, Mail, ShieldCheck, User } from "lucide-react";
-import { DBS, RoleBadge } from "@/components/ui";
-import { useAuth } from "@/lib/auth";
-import { dateTime } from "@/lib/format";
+import { DBS, RoleBadge } from "@/components/ui/display";
+import { LocalTime } from "@/components/ui/local-time";
+import { requireSession } from "@/lib/server/backend";
 
 function Row({ label, icon: Icon, children }) {
   return (
@@ -13,8 +14,8 @@ function Row({ label, icon: Icon, children }) {
   );
 }
 
-export default function Profile() {
-  const { user, session, db } = useAuth();
+export default async function ProfilePage() {
+  const { user, session, db } = await requireSession();
   return (
     <div className="mx-auto max-w-2xl animate-rise space-y-6">
       <div className="glass flex items-center gap-4 p-6">
@@ -38,8 +39,8 @@ export default function Profile() {
       <div className="glass p-6">
         <h2 className="mb-2 flex items-center gap-2 font-semibold"><ShieldCheck className="h-4 w-4 text-violet-600 dark:text-violet-300" aria-hidden /> Session</h2>
         <Row label="Session ID" icon={Fingerprint}><span className="font-mono text-xs">{session.id}</span></Row>
-        <Row label="Signed in" icon={Clock}>{dateTime(session.createdAt)}</Row>
-        <Row label="Expires" icon={Clock}>{dateTime(session.expiresAt)}</Row>
+        <Row label="Signed in" icon={Clock}><LocalTime iso={session.createdAt} /></Row>
+        <Row label="Expires" icon={Clock}><LocalTime iso={session.expiresAt} /></Row>
         <div className="mt-4 flex items-start gap-3 rounded-xl border border-emerald-400/20 bg-emerald-500/5 p-3 text-sm text-emerald-700/90 dark:text-emerald-200/90">
           <Cookie className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <p>
@@ -51,4 +52,3 @@ export default function Profile() {
     </div>
   );
 }
-
