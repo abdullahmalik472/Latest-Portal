@@ -1,3 +1,4 @@
+import type { Db } from "../db/pg.ts";
 import { isUniqueViolation, must, sb } from "../db/supabase.ts";
 import { newRegNumber } from "../utils/crypto.js";
 import { USER_COLS, clampLimit, toPublicUser, type UserRow } from "./mappers.ts";
@@ -39,11 +40,21 @@ export async function list({ role, orgId, limit = 1000 }: UserFilter = {}): Prom
   return must<UserRow[]>(await q).map(toPublicUser);
 }
 
-export async function isTeacherInOrg(teacherId: string, orgId: string): Promise<boolean> {
-  const row = must<{ id: string } | null>(
-    await sb.from("users").select("id").eq("id", teacherId).eq("org_id", orgId).eq("role", "teacher").maybeSingle(),
+/** Same as list(), but runs as the signed-in user (db from asUser), so RLS decides which rows exist. */
+export async function listVisible(db: Db, { role, orgId, limit = 1000 }: UserFilter = {}): Promise<PublicUser[]> {
+  const where: string[] = [];
+  const params: string[] = [];
+  if (role) where.push(`u.role = $${params.push(role)}`);
+  if (orgId) where.push(`u.org_id = $${params.push(orgId)}`);
+  const { rows } = await db.query<UserRow>(
+    `select u.id, u.org_id, u.name, u.email, u.role, u.reg, u.created_at, o.name as org_name
+       from public.users u left join public.orgs o on o.id = u.org_id
+      ${where.length ? `where ${where.join(" and ")}` : ""}
+      order by u.created_at desc
+      limit ${clampLimit(limit)}`,
+    params,
   );
-  return Boolean(row);
+  return rows.map(toPublicUser);
 }
 
 /** ReturnType + Awaited: the type findById resolves to, derived from the function itself (PublicUser | null). */

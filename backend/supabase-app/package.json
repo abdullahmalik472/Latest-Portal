@@ -18,6 +18,8 @@
     "db:migrate:status": "node database/migrate.js status",
     "db:reset": "node database/migrate.js reset",
     "db:seed": "node database/seeds/demo.js",
+    "db:rls-check": "node database/rls-check.js",
+    "realtime:demo": "node scripts/realtime-demo.js",
     "job:report": "node src/jobs/run.js registration-report",
     "job:cleanup-sessions": "node src/jobs/run.js cleanup-sessions"
   },
@@ -38,6 +40,7 @@
   "devDependencies": {
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.5",
+    "@types/pg": "^8.23.1",
     "oxlint": "^1.94.0",
     "pino-pretty": "^13.2.0",
     "typescript": "^7.0.2"

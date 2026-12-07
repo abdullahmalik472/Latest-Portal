@@ -23,7 +23,9 @@ const LOCK_KEY = 727_001; // pg_advisory_lock id for this app
 // Tables owned by this app, children first. `reset` drops exactly these and nothing else.
 const OWNED_TABLES = ["registration_reports", "sessions", "courses", "users", "orgs"];
 
-const sha256 = (s) => createHash("sha256").update(s).digest("hex");
+// Hash with LF line endings: a Windows checkout (core.autocrlf=true) turns LF into CRLF, which would
+// otherwise look like an edited migration and block every deploy from that machine.
+const sha256 = (s) => createHash("sha256").update(s.replace(/\r\n/g, "\n")).digest("hex");
 
 async function loadFiles() {
   const names = (await readdir(DIR)).filter((n) => n.endsWith(".sql")).sort();
@@ -118,6 +120,9 @@ async function reset(client) {
   }
   await client.query("begin");
   for (const t of OWNED_TABLES) await client.query(`drop table if exists public.${t} cascade`);
+  // Objects outside the tables: RLS helpers, trigger function, stats function.
+  await client.query("drop function if exists public.dashboard_stats()");
+  await client.query("drop schema if exists app cascade");
   await client.query("truncate orgportal_meta.schema_migrations");
   await client.query("commit");
   console.log("Dropped OrgPortal tables.");

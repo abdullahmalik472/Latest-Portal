@@ -17,7 +17,8 @@ router.use(authenticate);
 router.get("/stats", async (req, res) => res.json({ stats: await portal.getStats(req.auth.user) }));
 
 router.get("/courses", validate(listCoursesQuery, "query"), async (req, res) => {
-  res.json({ courses: await portal.listCourses(req.auth.user, { mine: Boolean(req.valid.query.mine) }) });
+  const { mine, limit, after } = req.valid.query;
+  res.json(await portal.listCourses(req.auth.user, { mine: Boolean(mine), limit, after })); // { courses, nextCursor }
 });
 
 router.post("/courses", requireRole("admin", "teacher"), validate(createCourseSchema), async (req, res) => {

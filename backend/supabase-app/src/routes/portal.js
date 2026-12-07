@@ -25,13 +25,13 @@ router.post("/courses", requireRole("admin", "teacher"), validate(createCourseSc
 });
 
 router.post("/orgs", admin, validate(createOrgSchema), async (req, res) => {
-  res.status(201).json({ org: await portal.createOrg(req.valid.body) });
+  res.status(201).json({ org: await portal.createOrg(req.auth.user, req.valid.body) });
 });
 
-router.get("/orgs/details", admin, async (_req, res) => res.json({ orgs: await portal.orgDetails() }));
+router.get("/orgs/details", admin, async (req, res) => res.json({ orgs: await portal.orgDetails(req.auth.user) }));
 
 router.get("/users", admin, validate(listUsersQuery, "query"), async (req, res) => {
-  res.json({ users: await portal.listUsers(req.valid.query) });
+  res.json({ users: await portal.listUsers(req.auth.user, req.valid.query) });
 });
 
 router.post("/users", admin, validate(createUserSchema), async (req, res) => {

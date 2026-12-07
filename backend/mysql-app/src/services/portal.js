@@ -15,10 +15,14 @@ export const createOrg = ({ name }) => orgs.insert({ id: randomUUID(), name, cre
 /** Admins see global numbers; everyone else sees their own organization. */
 export const getStats = (user) => stats.counts(isAdmin(user) ? null : user.orgId);
 
-export function listCourses(user, { mine } = {}) {
-  if (isAdmin(user)) return courses.list();
-  if (mine && user.role === "teacher") return courses.list({ teacherId: user.id });
-  return courses.list({ orgId: user.orgId });
+/** One page of courses ({ courses, nextCursor }). Pass nextCursor back as `after` to get the next page. */
+export function listCourses(user, { mine, limit, after } = {}) {
+  const cursor = after ? courses.decodeCursor(after) : null;
+  if (after && !cursor) throw badRequest("INVALID_CURSOR", "This page link is no longer valid, reload the list");
+  const page = { limit, after: cursor };
+  if (isAdmin(user)) return courses.list(page);
+  if (mine && user.role === "teacher") return courses.list({ ...page, teacherId: user.id });
+  return courses.list({ ...page, orgId: user.orgId });
 }
 
 /** Teachers can only create courses for themselves in their own org (client values are ignored). */

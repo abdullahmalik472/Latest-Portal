@@ -24,7 +24,8 @@ const schema = z.object({
 
   SUPABASE_URL: z.url(),
   SUPABASE_SERVICE_ROLE_KEY: z.string().min(20, "copy the service_role key from Project Settings -> API"),
-  // Only used by database/migrate.js (schema migrations). The API itself never opens a direct DB connection.
+  // Direct Postgres connection: schema migrations, and every signed-in request (run as role `authenticated`
+  // so Row Level Security applies, see src/db/pg.ts). Required for the API to serve logged-in users.
   SUPABASE_DB_URL: optional(z.string().regex(/^postgres(ql)?:\/\//, "must be a postgres:// connection string")),
   SUPABASE_DB_SSL_CA: optional(z.string()),
 
