@@ -5,7 +5,7 @@
 // independently of the page (`children`). The (home) route group keeps this layout off
 // /dashboard/profile, /dashboard/users... which live outside it.
 import { DashboardActions } from "@/components/dashboard/DashboardActions";
-import { getSession } from "@/lib/server/backend";
+import { requireSession } from "@/lib/server/backend";
 
 const SUBTITLE = {
   admin: "Full control over every organization, user and course.",
@@ -14,7 +14,7 @@ const SUBTITLE = {
 };
 
 export default async function DashboardHomeLayout({ children, stats }) {
-  const { user } = await getSession(); // memoized: the portal layout already verified it
+  const { user } = await requireSession(); // memoized: the portal layout already asked the backend
 
   return (
     <>

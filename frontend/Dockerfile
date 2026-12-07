@@ -2,6 +2,8 @@
 FROM node:22-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
+# Needed by the postinstall script (Windows-only next/font fix; a no-op change on Linux).
+COPY scripts/patch-next-font.mjs ./scripts/
 RUN npm ci --no-audit --no-fund
 
 # ---------- build ----------
