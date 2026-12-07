@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { env } from "../config/env.js";
+import { withTransaction } from "../db/transaction.ts";
 import * as orgs from "../repositories/orgs.js";
 import * as sessions from "../repositories/sessions.js";
 import * as users from "../repositories/users.ts";
@@ -45,14 +46,22 @@ export type LoginDecision =
 export async function createAccount({ name, email, password, role, orgId }: CreateUserInput): Promise<PublicUser> {
   if (!(await orgs.findById(orgId))) throw badRequest("ORG_NOT_FOUND", "Organization not found");
 
-  for (const acc of await users.findCredentialsByEmail(email)) {
-    if (await bcrypt.compare(password, acc.passwordHash)) {
-      throw conflict("PASSWORD_REUSED", "This password is already used by another account with this email. Choose a different one.");
-    }
-  }
-
+  // Slow and independent of other rows, so done before any lock is taken (locks are held as briefly as possible).
   const passwordHash = await bcrypt.hash(password, env.BCRYPT_ROUNDS);
-  const user = await users.insert({ id: randomUUID(), orgId, name, email, passwordHash, role, createdAt: new Date() });
+
+  // Check-then-insert must be one atomic step. Without the transaction + FOR UPDATE, two signups with the same
+  // email and password can both run the check before either inserts, both pass, and the rule is broken.
+  // FOR UPDATE makes the second signup wait at the SELECT until the first commits, then it sees the new row.
+  // If both arrive before any row exists, both get the (shared) gap lock and then block each other's INSERT:
+  // InnoDB detects the deadlock, rolls one back, and withTransaction retries it. The retry sees the winner's row.
+  const user = await withTransaction(async (conn) => {
+    for (const acc of await users.findCredentialsByEmail(email, { db: conn, lock: true })) {
+      if (await bcrypt.compare(password, acc.passwordHash)) {
+        throw conflict("PASSWORD_REUSED", "This password is already used by another account with this email. Choose a different one.");
+      }
+    }
+    return users.insert({ id: randomUUID(), orgId, name, email, passwordHash, role, createdAt: new Date() }, conn);
+  });
   // Narrowing: insert() returns PublicUser | null. After this check TypeScript knows it is PublicUser.
   if (!user) throw new Error("Account was created but could not be read back");
   return user;
