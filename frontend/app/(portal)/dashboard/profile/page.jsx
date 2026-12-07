@@ -44,8 +44,10 @@ export default async function ProfilePage() {
         <div className="mt-4 flex items-start gap-3 rounded-xl border border-emerald-400/20 bg-emerald-500/5 p-3 text-sm text-emerald-700/90 dark:text-emerald-200/90">
           <Cookie className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <p>
-            Your session token is stored in an <strong>HttpOnly, SameSite=Strict</strong> cookie. Scripts on this page cannot read it,
-            and signing out revokes it on the server immediately.
+            Two <strong>HttpOnly, SameSite=Strict</strong> cookies hold your tokens, and scripts on this page cannot read either:
+            a short-lived <strong>access token</strong> sent with every request, and a <strong>refresh token</strong> that is replaced
+            each time it is used. Signing out revokes the refresh token on the server immediately; if an old refresh token is ever
+            used twice, the whole session is ended.
           </p>
         </div>
       </div>

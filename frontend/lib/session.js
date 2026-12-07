@@ -6,8 +6,11 @@ export const DB_KEYS = ["mysql", "supabase"];
 /** Which backend the UI talks to. A UI preference, not a secret: readable by JS, sent to the server. */
 export const DB_COOKIE = "op_db";
 
-/** The HttpOnly session cookie each backend sets (SESSION_COOKIE in the backend .env). */
-export const sessionCookieName = (db) => `op_sid_${db}`;
+/** HttpOnly access token (short-lived JWT) each backend sets (ACCESS_COOKIE in the backend .env). */
+export const accessCookieName = (db) => `op_at_${db}`;
+
+/** HttpOnly refresh token (rotated on every use) each backend sets (REFRESH_COOKIE in the backend .env). */
+export const refreshCookieName = (db) => `op_rt_${db}`;
 
 export const dbFrom = (value) => (DB_KEYS.includes(value) ? value : "mysql");
 

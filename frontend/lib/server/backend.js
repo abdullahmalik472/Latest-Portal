@@ -5,7 +5,7 @@ import "server-only"; // importing this file from a Client Component fails the b
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { DB_COOKIE, dbFrom, sessionCookieName } from "@/lib/session";
+import { DB_COOKIE, accessCookieName, dbFrom } from "@/lib/session";
 
 const API_URL = {
   mysql: process.env.MYSQL_API_URL || "http://127.0.0.1:4001",
@@ -22,7 +22,8 @@ export const currentDb = () => dbFrom(cookies().get(DB_COOKIE)?.value);
  */
 export async function backendFetch(path, { method = "GET", body } = {}) {
   const db = currentDb();
-  const name = sessionCookieName(db);
+  // Only the access token: API calls never need the refresh token (middleware refreshes before rendering).
+  const name = accessCookieName(db);
   const token = cookies().get(name)?.value;
   const headers = {};
   if (token) headers.Cookie = `${name}=${encodeURIComponent(token)}`;
