@@ -1,7 +1,6 @@
 "use client";
 import { useMemo, useState } from "react";
 import { GraduationCap, Presentation, Search, ShieldCheck, Users as UsersIcon } from "lucide-react";
-import Shell from "@/components/Shell";
 import { ErrorNote, RoleBadge, Spinner } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { ago } from "@/lib/format";
@@ -9,7 +8,7 @@ import { useApi } from "@/lib/useApi";
 
 const FILTERS = [["all", "All", UsersIcon], ["admin", "Admins", ShieldCheck], ["teacher", "Teachers", Presentation], ["student", "Students", GraduationCap]];
 
-function Users() {
+export default function Users() {
   const { api } = useAuth();
   const [q, setQ] = useState("");
   const [role, setRole] = useState("all");
@@ -73,10 +72,3 @@ function Users() {
   );
 }
 
-export default function UsersPage() {
-  return (
-    <Shell roles={["admin"]}>
-      <Users />
-    </Shell>
-  );
-}

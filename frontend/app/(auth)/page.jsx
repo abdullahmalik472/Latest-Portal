@@ -7,6 +7,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { useApi } from "@/lib/useApi";
 import { Button, DBS, ErrorNote, Field, Loader } from "@/components/ui";
+import { safeNext } from "@/lib/session";
 
 // Demo accounts exist only when the backend was seeded (npm run db:seed). Hidden in production builds.
 const SHOW_DEMO = process.env.NODE_ENV !== "production";
@@ -18,6 +19,8 @@ const DEMOS = [
   ["Multi-org · Orion", Building2, "hamza@mail.com", "Hamza@Orion1"],
 ];
 const EMPTY = { name: "", email: "", password: "", role: "student", orgId: "", adminCode: "" };
+// Where middleware was sending the user before it redirected here (?next=/dashboard/users).
+const nextPath = () => safeNext(new URLSearchParams(window.location.search).get("next"));
 const HERO = [[ShieldCheck, "Admins"], [Presentation, "Teachers"], [GraduationCap, "Students"]];
 
 export default function AuthPage() {
@@ -33,7 +36,7 @@ export default function AuthPage() {
   const orgs = useApi(() => api.orgs(), [api]);
 
   useEffect(() => {
-    if (ready && user) router.replace("/dashboard");
+    if (ready && user) router.replace(nextPath());
   }, [ready, user, router]);
   if (!ready || user) return <Loader />;
 
@@ -52,7 +55,7 @@ export default function AuthPage() {
     try {
       if (mode === "login") await login({ email: f.email, password: f.password, ...(orgChoices && f.orgId && { orgId: f.orgId }) });
       else await signup({ name: f.name, email: f.email, password: f.password, role: f.role, orgId: f.orgId, ...(f.role === "admin" && { adminCode: f.adminCode }) });
-      router.push("/dashboard");
+      router.push(nextPath());
     } catch (x) {
       if (x.code === "ORG_REQUIRED") setOrgChoices(x.details?.orgs ?? []);
       setErr(x.message);

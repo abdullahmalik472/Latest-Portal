@@ -2,19 +2,20 @@ import { env } from "../config/env.js";
 
 // HttpOnly: invisible to JavaScript (XSS cannot steal it).
 // SameSite=Strict: never sent on cross-site requests (CSRF).
-// Path: only sent to this backend's proxy path, never to the other backend or to pages.
+// Path=/: also sent with page requests, so Next.js middleware and Server Components can read it
+// (they forward it to this backend). It stays HttpOnly: browser JavaScript still cannot read it.
 const base = () => ({
   httpOnly: true,
   secure: env.COOKIE_SECURE,
   sameSite: "strict",
-  path: env.COOKIE_PATH,
+  path: "/",
 });
 
 export const readSessionCookie = (req) => {
-  const v = req.cookies?.[env.COOKIE_NAME];
+  const v = req.cookies?.[env.SESSION_COOKIE];
   return typeof v === "string" && v.length > 0 && v.length <= 128 ? v : null;
 };
 
-export const setSessionCookie = (res, token, expiresAt) => res.cookie(env.COOKIE_NAME, token, { ...base(), expires: expiresAt });
+export const setSessionCookie = (res, token, expiresAt) => res.cookie(env.SESSION_COOKIE, token, { ...base(), expires: expiresAt });
 
-export const clearSessionCookie = (res) => res.clearCookie(env.COOKIE_NAME, base());
+export const clearSessionCookie = (res) => res.clearCookie(env.SESSION_COOKIE, base());

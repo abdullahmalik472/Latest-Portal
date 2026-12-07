@@ -28,8 +28,9 @@ const schema = z.object({
   SUPABASE_DB_URL: optional(z.string().regex(/^postgres(ql)?:\/\//, "must be a postgres:// connection string")),
   SUPABASE_DB_SSL_CA: optional(z.string()),
 
-  COOKIE_NAME: z.string().regex(/^[A-Za-z0-9_-]+$/).default("op_sid"),
-  COOKIE_PATH: z.string().startsWith("/").default("/api/supabase"),
+  // One name per backend: both cookies use Path=/ (so Next.js pages and middleware can see them),
+  // so they must not collide. COOKIE_NAME / COOKIE_PATH from older .env files are ignored.
+  SESSION_COOKIE: z.string().regex(/^[A-Za-z0-9_-]+$/).default("op_sid_supabase"),
   COOKIE_SECURE: optional(z.enum(["true", "false"])),
   SESSION_TTL_HOURS: z.coerce.number().positive().max(168).default(8),
   BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),

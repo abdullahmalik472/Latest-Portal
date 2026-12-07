@@ -1,6 +1,5 @@
 "use client";
 import { Building2, Clock, Cookie, Database, Fingerprint, IdCard, Mail, ShieldCheck, User } from "lucide-react";
-import Shell from "@/components/Shell";
 import { DBS, RoleBadge } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { dateTime } from "@/lib/format";
@@ -14,7 +13,7 @@ function Row({ label, icon: Icon, children }) {
   );
 }
 
-function Profile() {
+export default function Profile() {
   const { user, session, db } = useAuth();
   return (
     <div className="mx-auto max-w-2xl animate-rise space-y-6">
@@ -53,10 +52,3 @@ function Profile() {
   );
 }
 
-export default function ProfilePage() {
-  return (
-    <Shell>
-      <Profile />
-    </Shell>
-  );
-}

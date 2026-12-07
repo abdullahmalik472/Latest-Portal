@@ -1,7 +1,9 @@
 // Thin fetch client for the two Express backends (reached through the Next.js proxy).
 // The session lives in an HttpOnly cookie: this code never sees or stores a token.
 
-export const DB_KEYS = ["mysql", "supabase"];
+import { DB_KEYS } from "@/lib/session";
+
+export { DB_KEYS };
 export const UNAUTHORIZED_EVENT = "orgportal:unauthorized";
 
 export class ApiError extends Error {

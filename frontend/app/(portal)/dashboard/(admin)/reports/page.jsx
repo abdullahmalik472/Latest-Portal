@@ -1,6 +1,5 @@
 "use client";
 import { ArrowRightLeft, BarChart3, CalendarDays, CalendarRange, Clock, History, Sun, Timer, TrendingUp, UserPlus } from "lucide-react";
-import Shell from "@/components/Shell";
 import { Empty, ErrorNote, RoleBadge, Spinner } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
 import { ago, dateTime } from "@/lib/format";
@@ -43,7 +42,7 @@ function MigrationCard() {
   );
 }
 
-function Reports() {
+export default function Reports() {
   const { api, db } = useAuth();
   const r = useApi(() => api.registrations(), [api]);
 
@@ -133,10 +132,3 @@ function Reports() {
   );
 }
 
-export default function ReportsPage() {
-  return (
-    <Shell roles={["admin"]}>
-      <Reports />
-    </Shell>
-  );
-}

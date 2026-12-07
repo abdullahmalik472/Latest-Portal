@@ -30,8 +30,9 @@ const schema = z
     MYSQL_PASSWORD: z.string().default(""),
     MYSQL_DATABASE: z.string().regex(/^[A-Za-z0-9_]+$/, "letters, digits and _ only").default("orgportal"),
 
-    COOKIE_NAME: z.string().regex(/^[A-Za-z0-9_-]+$/).default("op_sid"),
-    COOKIE_PATH: z.string().startsWith("/").default("/api/mysql"),
+    // One name per backend: both cookies use Path=/ (so Next.js pages and middleware can see them),
+    // so they must not collide. COOKIE_NAME / COOKIE_PATH from older .env files are ignored.
+    SESSION_COOKIE: z.string().regex(/^[A-Za-z0-9_-]+$/).default("op_sid_mysql"),
     COOKIE_SECURE: optional(z.enum(["true", "false"])),
     SESSION_TTL_HOURS: z.coerce.number().positive().max(168).default(8),
     BCRYPT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),

@@ -21,7 +21,12 @@ RUN npm run build
 # ---------- runtime ----------
 FROM node:22-alpine AS runtime
 WORKDIR /app
+# Server Components / Server Actions call the backends directly at runtime (lib/server/backend.js).
+ARG MYSQL_API_URL=http://mysql-app:4001
+ARG SUPABASE_API_URL=http://supabase-app:4002
 ENV NODE_ENV=production \
+    MYSQL_API_URL=$MYSQL_API_URL \
+    SUPABASE_API_URL=$SUPABASE_API_URL \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0

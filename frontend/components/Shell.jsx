@@ -13,26 +13,26 @@ const NAV = [
   { href: "/dashboard/profile", label: "Profile", Icon: IdCard },
 ];
 
-// UI-level guard only. Every API route enforces authentication and roles on the server.
-export default function Shell({ roles, children }) {
-  const { user, ready, db, logout } = useAuth();
+// Header + nav for every portal page, rendered once by app/(portal)/layout.jsx (it stays mounted
+// while you move between pages). Access is decided on the server: middleware + the portal and
+// admin layouts. The effect below only handles a session that expires while the page is open.
+export default function Shell({ children }) {
+  const { user, db, logout } = useAuth();
   const router = useRouter();
   const path = usePathname();
   const [leaving, setLeaving] = useState(false);
-  const allowed = user && (!roles || roles.includes(user.role));
 
   useEffect(() => {
-    if (!ready) return;
     if (!user) router.replace("/");
-    else if (!allowed) router.replace("/dashboard");
-  }, [ready, user, allowed, router]);
+  }, [user, router]);
 
-  if (!allowed) return <Loader />;
+  if (!user) return <Loader />;
 
   const signOut = async () => {
     setLeaving(true);
     await logout();
     router.replace("/");
+    router.refresh(); // drop cached portal pages from the client router cache
   };
 
   return (
