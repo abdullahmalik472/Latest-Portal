@@ -1,5 +1,5 @@
 import { pool } from "../db/pool.js";
-import { query, exec } from "../db/query.ts";
+import { query, exec, type Db } from "../db/query.ts";
 import { newRegNumber } from "../utils/crypto.js";
 import { clampLimit, toPublicUser, type UserRow } from "./mappers.ts";
 import type { Credentials, MigrationCounts, MigrationUser, NewUser, PublicUser, UserFilter } from "../types/domain.ts";
@@ -7,29 +7,41 @@ import type { Credentials, MigrationCounts, MigrationUser, NewUser, PublicUser, 
 const PUBLIC = `SELECT u.id, u.org_id, u.name, u.email, u.role, u.reg, u.created_at, o.name AS org_name
                   FROM users u JOIN orgs o ON o.id = u.org_id`;
 
-/** Every account with this email (used for login and the password-uniqueness rule). */
-export async function findCredentialsByEmail(email: string): Promise<Credentials[]> {
+/**
+ * Every account with this email (used for login and the password-uniqueness rule).
+ *
+ * lock: true adds FOR UPDATE (only inside a transaction, on its connection). It locks these rows AND the gap
+ * in ix_users_email where a new row with this email would go, so a concurrent signup for the same email
+ * cannot insert until we commit. Signups for other emails are not blocked.
+ */
+export async function findCredentialsByEmail(email: string, { db, lock = false }: { db?: Db; lock?: boolean } = {}): Promise<Credentials[]> {
   const rows = await query<{ id: string; org_id: string; password_hash: string; created_at: Date }>(
-    "SELECT id, org_id, password_hash, created_at FROM users WHERE email = ? ORDER BY created_at LIMIT 50",
+    `SELECT id, org_id, password_hash, created_at FROM users WHERE email = ? ORDER BY created_at LIMIT 50${lock ? " FOR UPDATE" : ""}`,
     [email],
+    db,
   );
   return rows.map((r) => ({ id: r.id, orgId: r.org_id, passwordHash: r.password_hash, createdAt: new Date(r.created_at) }));
 }
 
-export async function findById(id: string): Promise<PublicUser | null> {
-  const rows = await query<UserRow>(`${PUBLIC} WHERE u.id = ?`, [id]);
+export async function findById(id: string, db?: Db): Promise<PublicUser | null> {
+  const rows = await query<UserRow>(`${PUBLIC} WHERE u.id = ?`, [id], db);
   return rows[0] ? toPublicUser(rows[0]) : null;
 }
 
-/** Inserts a user, allocating a unique registration number (retries on the rare collision). */
-export async function insert({ id, orgId, name, email, passwordHash, role, createdAt }: NewUser): Promise<PublicUser | null> {
+/**
+ * Inserts a user, allocating a unique registration number (retries on the rare collision).
+ * Inside a transaction pass its connection as db: the read-back must run there to see the uncommitted row.
+ * (A duplicate-key error only undoes the failed INSERT, not the transaction, so retrying in place is safe.)
+ */
+export async function insert({ id, orgId, name, email, passwordHash, role, createdAt }: NewUser, db?: Db): Promise<PublicUser | null> {
   for (let attempt = 0; attempt < 5; attempt++) {
     try {
       await exec(
         "INSERT INTO users (id, org_id, name, email, password_hash, role, reg, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         [id, orgId, name, email, passwordHash, role, newRegNumber(createdAt), createdAt],
+        db,
       );
-      return findById(id);
+      return findById(id, db);
     } catch (err) {
       // err is "unknown" in TypeScript, so we narrow it before reading .code (more on this in Topic 4).
       if (err instanceof Error && "code" in err && err.code === "ER_DUP_ENTRY" && err.message.includes("uq_users_reg")) continue;
@@ -96,13 +108,20 @@ export async function markMigrated(ids: string[], at: Date): Promise<void> {
   await pool.query("UPDATE users SET migrated_at = ?, migration_error = NULL WHERE id IN (?)", [at, ids]);
 }
 
+/**
+ * One UPDATE for the whole batch (was one UPDATE per user: 200 failures = 200 round trips).
+ * Each user gets its own error text through CASE id WHEN ... THEN ... END. All values stay placeholders.
+ */
 export async function markMigrationFailed(failures: { id: string; reason: unknown }[]): Promise<void> {
-  for (const f of failures) {
-    await exec("UPDATE users SET migration_attempts = migration_attempts + 1, migration_error = ? WHERE id = ?", [
-      String(f.reason).slice(0, 255),
-      f.id,
-    ]);
-  }
+  if (!failures.length) return;
+  const ids = failures.map((f) => f.id);
+  await pool.query(
+    `UPDATE users
+        SET migration_attempts = migration_attempts + 1,
+            migration_error = CASE id ${failures.map(() => "WHEN ? THEN ?").join(" ")} END
+      WHERE id IN (?)`,
+    [...failures.flatMap((f) => [f.id, String(f.reason).slice(0, 255)]), ids],
+  );
 }
 
 export async function migrationCounts(): Promise<MigrationCounts> {

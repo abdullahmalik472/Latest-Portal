@@ -55,6 +55,15 @@ export const listUsersQuery = z.object({
 
 export const listCoursesQuery = z.object({
   mine: z.enum(["1", "true"]).optional(),
+  // Each check has its own message: a schema-level { error } would also replace the min/max messages.
+  limit: z.coerce
+    .number({ error: "limit must be a number" })
+    .int("limit must be a whole number")
+    .min(1, "limit must be at least 1")
+    .max(500, "limit can be at most 500")
+    .default(100),
+  // The nextCursor from the previous page, passed back unchanged. Its contents are checked by the repository.
+  after: z.string().max(200).optional(),
 });
 
 // Query strings always arrive as text ("?snapshots=12"), so z.coerce turns them into numbers first.
