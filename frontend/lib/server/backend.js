@@ -43,9 +43,13 @@ export async function backendFetch(path, { method = "GET", body } = {}) {
  * and the backend is asked once per request.
  */
 export const getSession = cache(async () => {
+  // Read cookies OUTSIDE the try: during `next build`, cookies() throws a special error that tells
+  // Next.js "this route is dynamic, don't prerender it". A catch-all around it would swallow that
+  // signal and Next.js would try to build the dashboard as a static page with no user.
+  const db = currentDb();
   try {
     const { ok, data } = await backendFetch("/auth/me");
-    return ok && data?.user ? { db: currentDb(), user: data.user, session: data.session } : null;
+    return ok && data?.user ? { db, user: data.user, session: data.session } : null;
   } catch {
     return null; // backend unreachable: treat as signed out; the login page shows the real error
   }

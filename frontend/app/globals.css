@@ -2,11 +2,58 @@
 @tailwind components;
 @tailwind utilities;
 
-body { @apply bg-slate-950 text-slate-100 antialiased; }
-select option { background: #0f172a; color: #e2e8f0; }
+/* Theme tokens (shadcn convention): "H S% L%" without hsl(), so Tailwind can add opacity
+   (bg-card/70 -> hsl(var(--card) / 0.7)). Change the look of the whole app here. */
+@layer base {
+  :root {
+    --background: 220 33% 98%;
+    --foreground: 224 47% 11%;
+    --card: 0 0% 100%;
+    --card-foreground: 224 47% 11%;
+    --popover: 0 0% 100%;
+    --popover-foreground: 224 47% 11%;
+    --muted: 220 20% 93%;
+    --muted-foreground: 220 9% 40%;
+    --accent: 262 83% 96%;
+    --accent-foreground: 263 70% 40%;
+    --primary: 262 83% 58%;
+    --primary-foreground: 0 0% 100%;
+    --destructive: 350 72% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 220 16% 86%;
+    --input: 220 16% 86%;
+    --ring: 262 83% 58%;
+    --radius: 0.75rem;
+    color-scheme: light;
+  }
+
+  .dark {
+    --background: 229 84% 5%;      /* slate-950: the original look */
+    --foreground: 210 40% 96%;
+    --card: 222 47% 11%;
+    --card-foreground: 210 40% 96%;
+    --popover: 222 47% 9%;
+    --popover-foreground: 210 40% 96%;
+    --muted: 217 33% 17%;
+    --muted-foreground: 215 20% 65%;
+    --accent: 263 50% 20%;
+    --accent-foreground: 263 90% 85%;
+    --primary: 263 85% 66%;
+    --primary-foreground: 0 0% 100%;
+    --destructive: 350 89% 60%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 217 33% 20%;
+    --input: 217 33% 20%;
+    --ring: 263 85% 66%;
+    color-scheme: dark;
+  }
+
+  body { @apply bg-background text-foreground antialiased; }
+  select option { @apply bg-popover text-popover-foreground; }
+}
 
 @layer components {
-  .glass { @apply rounded-2xl border border-white/10 bg-white/5 backdrop-blur-xl; }
-  .glass-hover { @apply transition duration-300 hover:-translate-y-1 hover:border-violet-400/40 hover:bg-white/10 hover:shadow-lg hover:shadow-violet-500/10; }
-  .field { @apply w-full rounded-xl border border-white/10 bg-slate-900/70 px-3.5 py-2.5 text-sm text-slate-100 outline-none transition placeholder:text-slate-500 focus:border-violet-400 focus:ring-2 focus:ring-violet-500/30; }
+  .glass { @apply rounded-2xl border border-border bg-card/60 shadow-sm backdrop-blur-xl dark:shadow-none; }
+  .glass-hover { @apply transition duration-300 hover:-translate-y-1 hover:border-primary/40 hover:bg-card hover:shadow-lg hover:shadow-primary/10; }
+  .field { @apply w-full rounded-xl border border-input bg-card/70 px-3.5 py-2.5 text-sm text-foreground outline-none transition placeholder:text-muted-foreground focus:border-ring focus:ring-2 focus:ring-ring/30 aria-[invalid=true]:border-destructive; }
 }

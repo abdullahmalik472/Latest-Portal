@@ -1,108 +1,106 @@
 "use client";
-import { useState } from "react";
-import { BookOpen, Building2, KeyRound, Mail, Presentation, User, UserCog, UserPlus } from "lucide-react";
+// Add organization / user / teacher with react-hook-form + zod.
+//
+// react-hook-form keeps input values in the DOM (uncontrolled inputs registered with register()),
+// so typing does not re-render the whole form. zodResolver runs the shared schema (lib/schemas.js)
+// in the browser: field errors appear as soon as a field is left ("onTouched"), before any request.
+// On submit the values go to a Server Action, which validates AGAIN with the same schema - the
+// browser check is for speed, the server check is for safety. Errors the server finds (a duplicate
+// org name, a reused password) are put back on the right field with setError().
+import { useEffect } from "react";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Building2, KeyRound, Mail, Presentation, User, UserCog, UserPlus } from "lucide-react";
+import { createOrg, createUser } from "@/app/(portal)/dashboard/actions";
+import { Button, ErrorNote, Field, Modal } from "@/components/ui";
 import { useAuth } from "@/lib/auth";
+import { orgSchema, userSchema } from "@/lib/schemas";
 import { useApi } from "@/lib/useApi";
-import { Button, ErrorNote, Field, Modal } from "./ui";
 
 const META = {
-  org: { title: "Add organization", Icon: Building2, done: "Organization added" },
-  user: { title: "Add user", Icon: UserPlus, done: "User added" },
-  teacher: { title: "Add teacher", Icon: Presentation, done: "Teacher added" },
-  course: { title: "Add course", Icon: BookOpen, done: "Course added" },
+  org: { title: "Add organization", Icon: Building2 },
+  user: { title: "Add user", Icon: UserPlus },
+  teacher: { title: "Add teacher", Icon: Presentation },
 };
 
-// kind: org | user | teacher | course. `fixed` = teacher's own "Add course" (server pins org + teacher anyway).
-export default function AddModal({ kind, fixed = false, onClose, onDone }) {
-  const { api } = useAuth();
-  const [f, setF] = useState({ name: "", email: "", password: "", role: "student", orgId: "", title: "", teacherId: "" });
-  const [err, setErr] = useState("");
-  const [busy, setBusy] = useState(false);
-  const set = (k) => (e) => { setF({ ...f, [k]: e.target.value }); setErr(""); };
+// kind: org | user | teacher
+export default function AddModal({ kind, onClose, onDone }) {
+  const isOrg = kind === "org";
+  const {
+    register,
+    handleSubmit,
+    setError,
+    setValue,
+    getValues,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(isOrg ? orgSchema : userSchema),
+    mode: "onTouched",
+    defaultValues: isOrg ? { name: "" } : { name: "", email: "", password: "", role: kind === "teacher" ? "teacher" : "student", orgId: "" },
+  });
 
-  const needsOrg = !fixed && kind !== "org";
-  const orgs = useApi(() => (needsOrg ? api.orgs() : Promise.resolve([])), [api, needsOrg]);
-  const orgId = f.orgId || orgs.data?.[0]?.id || "";
-  const needsTeachers = kind === "course" && !fixed && Boolean(orgId);
-  const teachers = useApi(() => (needsTeachers ? api.users({ role: "teacher", orgId }) : Promise.resolve([])), [api, needsTeachers, orgId]);
-  const teacherId = teachers.data?.some((t) => t.id === f.teacherId) ? f.teacherId : teachers.data?.[0]?.id ?? "";
-
-  const submit = async (e) => {
-    e.preventDefault();
-    setBusy(true);
-    try {
-      if (kind === "org") await api.addOrg({ name: f.name });
-      else if (kind === "course") await api.addCourse(fixed ? { title: f.title } : { title: f.title, orgId, teacherId });
-      else await api.addUser({ name: f.name, email: f.email, password: f.password, role: kind === "teacher" ? "teacher" : f.role, orgId });
-      onDone(META[kind].done);
-      onClose();
-    } catch (x) {
-      setErr(x.message);
-    } finally {
-      setBusy(false);
-    }
+  const onSubmit = async (values) => {
+    const result = await (isOrg ? createOrg(values) : createUser(values));
+    if (result.ok) return onDone(result.message);
+    for (const [field, message] of Object.entries(result.errors ?? {})) setError(field, { message });
+    if (result.message) setError("root.server", { message: result.message });
   };
-
-  const orgSelect = needsOrg && (
-    <Field label="Organization" icon={Building2}>
-      <select className="field" value={orgId} onChange={set("orgId")} disabled={orgs.loading}>
-        {orgs.loading && <option>Loading…</option>}
-        {orgs.data?.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
-      </select>
-    </Field>
-  );
 
   return (
     <Modal title={META[kind].title} icon={META[kind].Icon} onClose={onClose}>
-      <form onSubmit={submit} className="space-y-4">
-        {kind === "org" && (
-          <Field label="Organization name" icon={Building2}>
-            <input className="field" required minLength={2} maxLength={120} value={f.name} onChange={set("name")} placeholder="e.g. Apex College" autoFocus />
+      <form onSubmit={handleSubmit(onSubmit)} className="space-y-4" noValidate>
+        {isOrg ? (
+          <Field label="Organization name" icon={Building2} error={errors.name?.message}>
+            <input className="field" placeholder="e.g. Apex College" autoFocus aria-invalid={Boolean(errors.name)} {...register("name")} />
           </Field>
-        )}
-
-        {(kind === "user" || kind === "teacher") && (
+        ) : (
           <>
-            <Field label="Name" icon={User}><input className="field" required maxLength={120} value={f.name} onChange={set("name")} autoFocus /></Field>
-            <Field label="Email" icon={Mail}><input className="field" type="email" required value={f.email} onChange={set("email")} /></Field>
-            <Field label="Password" icon={KeyRound}>
-              <input className="field" type="password" required minLength={8} autoComplete="new-password" value={f.password} onChange={set("password")} placeholder="Min 8 characters, letters + numbers" />
+            <Field label="Name" icon={User} error={errors.name?.message}>
+              <input className="field" autoFocus aria-invalid={Boolean(errors.name)} {...register("name")} />
+            </Field>
+            <Field label="Email" icon={Mail} error={errors.email?.message}>
+              <input className="field" type="email" aria-invalid={Boolean(errors.email)} {...register("email")} />
+            </Field>
+            <Field label="Password" icon={KeyRound} error={errors.password?.message}>
+              <input className="field" type="password" autoComplete="new-password" placeholder="Min 8 characters, letters + numbers" aria-invalid={Boolean(errors.password)} {...register("password")} />
             </Field>
             {kind === "user" && (
-              <Field label="Role" icon={UserCog}>
-                <select className="field" value={f.role} onChange={set("role")}>
+              <Field label="Role" icon={UserCog} error={errors.role?.message}>
+                <select className="field" {...register("role")}>
                   <option value="student">Student</option>
                   <option value="teacher">Teacher</option>
                   <option value="admin">Admin</option>
                 </select>
               </Field>
             )}
-            {orgSelect}
+            <OrgSelect register={register} setValue={setValue} getValues={getValues} error={errors.orgId?.message} />
           </>
         )}
 
-        {kind === "course" && (
-          <>
-            <Field label="Course title" icon={BookOpen}><input className="field" required minLength={2} maxLength={160} value={f.title} onChange={set("title")} autoFocus /></Field>
-            {orgSelect}
-            {!fixed && (
-              <Field label="Teacher" icon={Presentation}>
-                <select className="field" value={teacherId} onChange={set("teacherId")} disabled={teachers.loading}>
-                  {teachers.loading && <option>Loading…</option>}
-                  {!teachers.loading && !teachers.data?.length && <option value="">No teachers in this organization</option>}
-                  {teachers.data?.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                </select>
-              </Field>
-            )}
-          </>
-        )}
-
-        <ErrorNote>{err || orgs.error?.message || teachers.error?.message}</ErrorNote>
+        <ErrorNote>{errors.root?.server?.message}</ErrorNote>
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" loading={busy}>Create</Button>
+          <Button type="submit" loading={isSubmitting}>Create</Button>
         </div>
       </form>
     </Modal>
+  );
+}
+
+function OrgSelect({ register, setValue, getValues, error }) {
+  const { api } = useAuth();
+  const orgs = useApi(() => api.orgs(), [api]);
+  // Pre-select the first organization once the list has loaded.
+  useEffect(() => {
+    if (orgs.data?.length && !getValues("orgId")) setValue("orgId", orgs.data[0].id);
+  }, [orgs.data, getValues, setValue]);
+
+  return (
+    <Field label="Organization" icon={Building2} error={error || orgs.error?.message}>
+      <select className="field" disabled={orgs.loading} {...register("orgId")}>
+        {orgs.loading && <option value="">Loading…</option>}
+        {orgs.data?.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+      </select>
+    </Field>
   );
 }
