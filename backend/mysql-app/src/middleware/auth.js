@@ -1,6 +1,6 @@
 import { env } from "../config/env.js";
 import { readAccessCookie } from "../utils/cookies.js";
-import { HttpError, forbidden } from "../utils/errors.js";
+import { HttpError } from "../utils/errors.js";
 import { verifyJwt } from "../utils/jwt.js";
 
 /**
@@ -25,7 +25,3 @@ export function authenticate(req, _res, next) {
   next();
 }
 
-export const requireRole = (...roles) => (req, _res, next) => {
-  if (!roles.includes(req.auth?.user?.role)) throw forbidden();
-  next();
-};

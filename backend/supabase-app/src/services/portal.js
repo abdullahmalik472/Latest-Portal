@@ -4,14 +4,13 @@ import * as courses from "../repositories/courses.ts";
 import * as orgs from "../repositories/orgs.js";
 import * as stats from "../repositories/stats.js";
 import * as users from "../repositories/users.ts";
+import { authorize, can } from "../auth/policy.js";
 import { badRequest } from "../utils/errors.js";
 import { createAccount } from "./auth.ts";
 
 // Every function that takes `user` runs its queries through asUser(): the database enforces the RLS
 // policies (migration 007) on top of the checks here. The checks stay because they give clear errors
 // and decide *which* of the visible rows a screen wants; RLS is the safety net if one is ever wrong.
-
-const isAdmin = (user) => user.role === "admin";
 
 /** Public (sign-up form, no user yet): service role. */
 export const listOrgs = () => orgs.list();
@@ -25,11 +24,14 @@ export const getStats = (user) => asUser(user, (db) => stats.counts(db));
 
 export function listCourses(user, { mine } = {}) {
   let filter = {};
-  if (!isAdmin(user)) filter = mine && user.role === "teacher" ? { teacherId: user.id } : { orgId: user.orgId };
+  if (!can(user, "course:viewAll")) filter = mine && user.role === "teacher" ? { teacherId: user.id } : { orgId: user.orgId };
   return asUser(user, (db) => courses.list(db, filter));
 }
 
-/** Teachers can only create courses for themselves in their own org (client values are ignored). */
+/**
+ * Teachers create courses for themselves in their own org: the form doesn't send orgId/teacherId for them,
+ * so fill those in, then let the policy check the finished resource (it rejects anything else).
+ */
 export function createCourse(user, { title, orgId, teacherId }) {
   if (user.role === "teacher") {
     orgId = user.orgId;
@@ -37,6 +39,7 @@ export function createCourse(user, { title, orgId, teacherId }) {
   } else if (!orgId || !teacherId) {
     throw badRequest("VALIDATION_ERROR", "Choose an organization and a teacher");
   }
+  authorize(user, "course:create", { orgId, teacherId });
   // "Is this teacher in this org?" is enforced by the courses_teacher_in_org trigger (migration 008).
   return asUser(user, (db) => courses.insert(db, { id: randomUUID(), orgId, teacherId, title, createdAt: new Date() }));
 }
