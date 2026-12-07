@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { env } from "../config/env.js";
+import { withTransaction } from "../db/pg.ts";
 import * as orgs from "../repositories/orgs.js";
 import * as sessions from "../repositories/sessions.js";
 import * as users from "../repositories/users.ts";
@@ -72,17 +73,22 @@ export type LoginDecision =
 export async function createAccount({ name, email, password, role, orgId }: CreateUserInput): Promise<PublicUser> {
   if (!(await orgs.findById(orgId))) throw badRequest("ORG_NOT_FOUND", "Organization not found");
 
-  for (const acc of await users.findCredentialsByEmail(email)) {
-    if (await bcrypt.compare(password, acc.passwordHash)) {
-      throw conflict("PASSWORD_REUSED", "This password is already used by another account with this email. Choose a different one.");
-    }
-  }
-
+  // Slow and independent of other rows, so done before the lock is taken (locks are held as briefly as possible).
   const passwordHash = await bcrypt.hash(password, env.BCRYPT_ROUNDS);
-  const user = await users.insert({ id: randomUUID(), orgId, name, email, passwordHash, role, createdAt: new Date() });
-  // Narrowing: insert() returns PublicUser | null. After this check TypeScript knows it is PublicUser.
-  if (!user) throw new Error("Account was created but could not be read back");
-  return user;
+
+  // Check-then-insert must be one atomic step, or two parallel signups with the same email and password both
+  // pass the check. The advisory lock makes signups for this email wait for each other: the second one only
+  // runs its check after the first has committed, and then sees the new account. (mysql-app gets the same
+  // result with SELECT ... FOR UPDATE; Postgres has no gap locks, so we lock the email itself.)
+  return withTransaction(async (db) => {
+    await users.lockEmailForSignup(db, email);
+    for (const acc of await users.findCredentialsByEmailTx(db, email)) {
+      if (await bcrypt.compare(password, acc.passwordHash)) {
+        throw conflict("PASSWORD_REUSED", "This password is already used by another account with this email. Choose a different one.");
+      }
+    }
+    return users.insertTx(db, { id: randomUUID(), orgId, name, email, passwordHash, role, createdAt: new Date() });
+  });
 }
 
 /** A new sign-in: a session (token family) that ends after SESSION_TTL_HOURS whatever happens. */

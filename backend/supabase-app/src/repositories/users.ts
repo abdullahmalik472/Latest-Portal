@@ -1,5 +1,5 @@
 import type { Db } from "../db/pg.ts";
-import { isUniqueViolation, must, sb } from "../db/supabase.ts";
+import { must, sb } from "../db/supabase.ts";
 import { newRegNumber } from "../utils/crypto.js";
 import { USER_COLS, clampLimit, toPublicUser, type UserRow } from "./mappers.ts";
 import type { Credentials, NewUser, PublicUser, Role, UserFilter } from "../types/domain.ts";
@@ -17,18 +17,47 @@ export async function findById(id: string): Promise<PublicUser | null> {
   return row ? toPublicUser(row) : null;
 }
 
-/** Inserts a user, allocating a unique registration number (retries on the rare collision). */
-export async function insert({ id, orgId, name, email, passwordHash, role, createdAt }: NewUser): Promise<PublicUser | null> {
+
+/* ---------- signup inside a transaction (services/auth.ts createAccount) ---------- */
+
+/**
+ * Serializes signups for one email until the transaction ends (commit or rollback releases it).
+ * Postgres advisory lock: a lock on a NUMBER, not on a row. That is what we need here, because when the first
+ * account with an email is created there is no row yet to lock (MySQL solved this with a gap lock instead).
+ * The two-key form namespaces it: (hash of "signup", hash of the email). Two different emails with the same
+ * hash only wait for each other; correctness never depends on the hash being unique.
+ */
+export async function lockEmailForSignup(db: Db, email: string): Promise<void> {
+  await db.query("select pg_advisory_xact_lock(hashtext('signup'), hashtext($1))", [email]);
+}
+
+/** findCredentialsByEmail, on the transaction's connection (so it sees rows committed while we waited). */
+export async function findCredentialsByEmailTx(db: Db, email: string): Promise<Credentials[]> {
+  const { rows } = await db.query<{ id: string; org_id: string; password_hash: string; created_at: Date }>(
+    "select id, org_id, password_hash, created_at from public.users where email = $1 order by created_at limit 50",
+    [email],
+  );
+  return rows.map((r) => ({ id: r.id, orgId: r.org_id, passwordHash: r.password_hash, createdAt: new Date(r.created_at) }));
+}
+
+/**
+ * Inserts a user on the transaction's connection, allocating a unique reg number. In Postgres any error aborts the whole transaction, so a reg
+ * number collision cannot be caught and retried like in MySQL. "on conflict (reg) do nothing" turns the
+ * collision into "no row returned" instead of an error, and we simply try another number.
+ */
+export async function insertTx(db: Db, { id, orgId, name, email, passwordHash, role, createdAt }: NewUser): Promise<PublicUser> {
   for (let attempt = 0; attempt < 5; attempt++) {
-    const { data, error } = await sb
-      .from("users")
-      .insert({ id, org_id: orgId, name, email, password_hash: passwordHash, role, reg: newRegNumber(createdAt), created_at: createdAt.toISOString() })
-      .select(USER_COLS)
-      .single();
-    if (isUniqueViolation(error, "users_reg_uq")) continue;
-    // supabase-js guesses that the embedded `org` is an array (it cannot see the schema);
-    // a user has exactly one org, so must<UserRow>() states the real shape.
-    return toPublicUser(must<UserRow>({ data, error }));
+    const { rows } = await db.query<UserRow>(
+      `with inserted as (
+         insert into public.users (id, org_id, name, email, password_hash, role, reg, created_at)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)
+         on conflict (reg) do nothing
+         returning id, org_id, name, email, role, reg, created_at
+       )
+       select i.*, o.name as org_name from inserted i left join public.orgs o on o.id = i.org_id`,
+      [id, orgId, name, email, passwordHash, role, newRegNumber(createdAt), createdAt],
+    );
+    if (rows[0]) return toPublicUser(rows[0]);
   }
   throw new Error("Could not allocate a unique registration number");
 }
