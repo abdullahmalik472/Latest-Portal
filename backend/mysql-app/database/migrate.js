@@ -20,7 +20,9 @@ const LOCK = "orgportal_schema_migrate";
 // Tables owned by this app, children first. `reset` drops exactly these and nothing else in the database.
 const OWNED_TABLES = ["user_migration_runs", "registration_reports", "sessions", "courses", "users", "orgs", "schema_migrations"];
 
-const sha256 = (s) => createHash("sha256").update(s).digest("hex");
+// Hash with LF line endings: a Windows checkout (core.autocrlf=true) turns LF into CRLF, which would
+// otherwise look like an edited migration and block every deploy from that machine.
+const sha256 = (s) => createHash("sha256").update(s.replace(/\r\n/g, "\n")).digest("hex");
 
 async function loadFiles() {
   const names = (await readdir(DIR)).filter((n) => n.endsWith(".sql")).sort();
